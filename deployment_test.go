@@ -48,13 +48,16 @@ func TestTheDeploymentSharesNoNetworkWithAPrivateService(t *testing.T) {
 		// The egress lock (qits-3523): the process needs NET_ADMIN for its
 		// first moment, to block every outbound connection.
 		"cap_add": "NET_ADMIN",
+		// With health_path the deployer also asks https on container port 443,
+		// as no port is published: nothing listens there (qits-5347).
+		"health_cmd": "curl -fsS --max-time 5 http://localhost:8080/q/health/ready",
 	}
 	for k, v := range want {
 		if d[k] != v {
 			t.Errorf("%s: %q, want %q", k, d[k], v)
 		}
 	}
-	for _, k := range []string{"routes", "resources", "networks", "aliases", "replicas", "publishes", "publish_mode"} {
+	for _, k := range []string{"routes", "resources", "networks", "aliases", "replicas", "publishes", "publish_mode", "health_path"} {
 		if v, ok := d[k]; ok {
 			t.Errorf("%s: %q; an isolated public host declares none", k, v)
 		}

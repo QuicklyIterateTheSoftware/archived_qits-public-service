@@ -10,11 +10,14 @@ application: qits-public
 # tells qits-dns to write this one host as a public CNAME to node.<domain>.
 host: public
 public_name: true
-health_path: /q/health/ready
+# STATED IN FULL (qits-5347). With health_path the deployer also asks over https on the container port
+# behind the published 443, and without a published port that is container port 443, where nothing
+# listens. Readiness covers the certificate and the egress lock.
+health_cmd: curl -fsS --max-time 5 http://localhost:8080/q/health/ready
 
 # ISOLATED (qits-3523, owner ruling 2026-12-08): attached to no overlay network. A compromise of
 # the public host must not reach any private service, so it shares no network with one. The public
-# traffic and the registration of claiming services both come in on the published host port; no edge routes to it, so it has no `routes:`. The health check is the container's
+# traffic and the registration of claiming services came in on the published host port, which public-ingress has now; no edge routes to it, so it has no `routes:`. The health check is the container's
 # own curl on localhost:8080. It needs the qits-deployments release that knows `exposure: isolated`
 # and a host without routes: an older deployer refuses this file.
 exposure: isolated
