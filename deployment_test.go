@@ -34,16 +34,14 @@ func declaration(t *testing.T) map[string]string {
 
 // Criterion 1 of qits-3523, as far as this repository states it: qits-public
 // is attached to no network a private service is on. It is isolated, has no
-// route (no edge reaches it), no idp client or database, and publishes only
-// the public port.
+// route (no edge reaches it), no idp client or database, and publishes no
+// port: 443 belongs to public-ingress (qits-5347).
 func TestTheDeploymentSharesNoNetworkWithAPrivateService(t *testing.T) {
 	d := declaration(t)
 	want := map[string]string{
-		"exposure":  "isolated",
-		"publishes": "443:8443",
-		// Host mode: every client shows its own address (qits-3523).
-		"publish_mode": "host",
-		// A host port has one binder: the old task stops first.
+		"exposure": "isolated",
+		// The version to roll back to holds host port 443, which has one
+		// binder: the old task stops first.
 		"update_order": "stop-first",
 		"public_name":  "true",
 		"tls":          "own",
@@ -56,7 +54,7 @@ func TestTheDeploymentSharesNoNetworkWithAPrivateService(t *testing.T) {
 			t.Errorf("%s: %q, want %q", k, d[k], v)
 		}
 	}
-	for _, k := range []string{"routes", "resources", "networks", "aliases", "replicas"} {
+	for _, k := range []string{"routes", "resources", "networks", "aliases", "replicas", "publishes", "publish_mode"} {
 		if v, ok := d[k]; ok {
 			t.Errorf("%s: %q; an isolated public host declares none", k, v)
 		}
@@ -124,11 +122,13 @@ func TestTheImageRunsAsAUserWithTheNetAdminFileCapability(t *testing.T) {
 
 // The per-address caps and rates need each client's own address. Swarm's
 // ingress mode hides it behind the routing mesh's, so the service publishes
-// in host mode only, and nothing in the image or the deployment may name
-// the removed QITS_PUBLIC_CLIENT_ADDRESSES (the start refuses it).
-func TestTheServicePublishesInHostModeOnly(t *testing.T) {
-	if mode := declaration(t)["publish_mode"]; mode != "host" {
-		t.Fatalf("publish_mode %v, want host: qits-public needs every client's own address", mode)
+// in host mode or, since qits-5347, not at all, and nothing in the image or
+// the deployment may name the removed QITS_PUBLIC_CLIENT_ADDRESSES (the
+// start refuses it).
+func TestTheServicePublishesInHostModeOrNotAtAll(t *testing.T) {
+	d := declaration(t)
+	if _, published := d["publishes"]; published && d["publish_mode"] != "host" {
+		t.Fatalf("publish_mode %q, want host: qits-public needs every client's own address", d["publish_mode"])
 	}
 	for _, f := range []string{filepath.Join("docker", "Dockerfile"), filepath.Join(".config", "qits", "deployments.yml")} {
 		raw, err := os.ReadFile(f)

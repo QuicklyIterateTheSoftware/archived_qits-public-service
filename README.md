@@ -71,7 +71,7 @@ the same container reached all of them.
 
 | Port | What | Reachable from |
 |---|---|---|
-| 8443 | The public port: TLS, HTTP/2 and HTTP/1.1 for the public; with ALPN `qits-public/1`, the registration of a claiming service. | The internet, on the node's port `443` (host mode). |
+| 8443 | The public port: TLS, HTTP/2 and HTTP/1.1 for the public; with ALPN `qits-public/1`, the registration of a claiming service. | Nobody since qits-5347: the node's port `443` belongs to public-ingress. Before, the internet on that port (host mode). |
 | 8080 | Plain HTTP: `/q/health`, `/q/health/live`, `/q/health/ready`. | The container itself (the swarm health check is a curl on localhost). Not published. |
 
 Readiness is UP when the public certificate is held. The claim table and the trust anchors are read
@@ -642,10 +642,10 @@ worst case fits it:
   requests at once (64); one more answers 503 with `Retry-After` at once.
 
 **Client addresses.** A per-address cap counts an IPv4 address (also written IPv4-mapped) by
-itself and an IPv6 address by its /64. The service publishes in host mode (`publish_mode: host`),
-so every client shows its own address and the per-address caps and rates act. There is no other
+itself and an IPv6 address by its /64. Until qits-5347 the service published in host mode (`publish_mode: host`),
+so every client showed its own address and the per-address caps and rates acted; now it publishes no port. There is no other
 mode: swarm's ingress mode would show every client as the routing mesh's address (qits-2797), and
-the caps would then not tell clients apart. `deployment_test.go` requires host mode, and the start
+the caps would then not tell clients apart. `deployment_test.go` refuses any other mode, and the start
 refuses the removed `QITS_PUBLIC_CLIENT_ADDRESSES`. The service cannot see from inside whether a
 mesh stands in front of it.
 
@@ -702,7 +702,7 @@ no site and no cookie scope with the platform. That is an owner decision, record
 | Variable | Default | What |
 |---|---|---|
 | `QITS_HTTP_ADDR` | `:8080` | The plain listener. |
-| `QITS_PUBLIC_ADDR` | `:8443` | The public port (published as 443). |
+| `QITS_PUBLIC_ADDR` | `:8443` | The public port (published as 443 until qits-5347). |
 | `QITS_TLS_CERT_FILE`, `QITS_TLS_KEY_FILE` | set by the deployer (`tls: own`) | The public certificate chain and key, PEM. |
 | `QITS_TLS_RELOAD_INTERVAL` | `1m` | How often the certificate files are checked. |
 | `QITS_PUBLIC_CLAIM_TABLE` | required, set by the deployer | The claim table, JSON of contract C2. |

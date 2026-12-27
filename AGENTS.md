@@ -16,7 +16,7 @@ No test skips: a test runs or fails.
   a breach of the owner's ruling, not a pact to add.
 - **It shares no network with a private service.** `exposure: isolated`; claiming services reach it
   at the public name. Never add `routes:`, `resources:` or a second listener for the services.
-- **Only the public port is published.** Never publish 8080.
+- **No port is published** (qits-5347): 443 belongs to public-ingress. Never publish 8080.
 - **Contracts are the library's.** Declare them in `.config/qits/release.yml` and call
   qits-integrations-golib `contracts` from `internal/contracts`. The call guard runs with no pacts
   (`TestEveryCallHasAPact`). Health probes stay out of any OpenAPI document. An API of its own would

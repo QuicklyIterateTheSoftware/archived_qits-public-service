@@ -28,16 +28,12 @@ exposure: isolated
 # only on the container's own network namespace. The deployer must not run it as root (--user).
 cap_add: NET_ADMIN
 
-# THE PUBLIC PORT, 443, the only one: public requests and, with ALPN qits-public/1, the claiming
-# services' registration. :8080 (health) is not published. HOST MODE, as qits-gateway's tunnel port
-# (qits-3523, third review): the task sees every client's own address, so the per-address caps act
-# (one client cannot hold every forwarding place). Swarm's ingress mode would show every client as
-# the routing mesh's address (qits-2797). Host mode also keeps the task off swarm's `ingress`
-# network.
-publishes: 443:8443
-publish_mode: host
+# NO PUBLISHED PORT (qits-5347): port 443 of the node belongs to public-ingress now, which also serves
+# this service's old name. Nothing reaches qits-public any more. It stays deployed until qits-4989, so
+# that a rollback to the version before this one gives it port 443 back.
 
-# STOP-FIRST: a host port has one binder, so a new task cannot start beside the old one. The
+# STOP-FIRST: the version before this one holds a host port, which has one binder, so a rollback
+# cannot start beside another holder. The
 # release is dark: on SIGTERM the old task says goaway to every claiming session, stops taking
 # connections, and lets running requests finish for up to 10 s (QITS_PUBLIC_DRAIN_TIMEOUT); then
 # swarm starts the new task (the deployer pulled its image first), which locks its egress and
