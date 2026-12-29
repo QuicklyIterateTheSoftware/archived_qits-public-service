@@ -349,8 +349,8 @@ A claiming service dials `public.qits.<domain>:443` and keeps one session.
   every policy: a second one cannot widen it, checked in Chrome).
 - The first dropped cookie and the first dropped header of a session are logged (WARN, the name cut
   to 64 bytes); the rest are counted in the session's `session-end` line (`droppedCookies`,
-  `droppedHeaders`). `Date`, `Server` and the service's `Strict-Transport-Security` are dropped
-  without a count. Nothing is kept per name a service chose.
+  `droppedHeaders`). `Date`, `Server`, `Docker-Content-Digest` and the service's
+  `Strict-Transport-Security` are dropped without a count. Nothing is kept per name a service chose.
 - No protocol upgrades: the `Upgrade` header never reaches a service, and a service that answers
   101 anyway gets a 502. Server-sent events pass (see "What works end to end").
 

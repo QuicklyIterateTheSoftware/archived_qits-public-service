@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -652,5 +654,89 @@ func TestProxyTrustHeadersAreStripped(t *testing.T) {
 	}
 	if !strings.Contains(got, "x-hub-signature-256\n") {
 		t.Errorf("a service's own header was dropped: %q", got)
+	}
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// Docker-Content-Digest is dropped quietly without a warning or dropped-header
+// count, while an unexpected header still logs an actionable WARN.
+func TestDockerContentDigestIsQuietlyDropped(t *testing.T) {
+	var logs syncBuffer
+	reg := routing.NewRegistry()
+	table := &claims.Table{Claims: []claims.Claim{{Principal: "application:b", Prefix: "/b"}}}
+	reg.SetTable(1, func(p, x string) bool { return table.Granted(p, x) })
+	service := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/b/quiet" {
+			w.Header().Set("Docker-Content-Digest", "sha256:0123456789abcdef")
+			w.Header().Set("Server", "registry")
+			return
+		}
+		w.Header().Set("X-Unexpected-Header", "1")
+	})
+	sess := &routing.Session{ID: "b#1", Principal: "application:b", Serial: "1",
+		Open: func() (net.Conn, error) {
+			a, z := net.Pipe()
+			go (&http.Server{Handler: service}).Serve(&oneConn{c: z, done: make(chan struct{})})
+			return a, nil
+		}}
+	if _, _, ok := reg.Claim(sess, []string{"/b"}); !ok {
+		t.Fatal("claim")
+	}
+	h := &Handler{
+		Registry:   reg,
+		Table:      func() *claims.Table { return table },
+		PublicHost: "public.qits.example",
+		CookieKeys: func() [][]byte { return [][]byte{testKey} },
+		Started:    time.Now().Add(-time.Hour),
+		Log:        slog.New(slog.NewTextHandler(&logs, nil)),
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+
+	res := getB(t, srv, "/b/quiet", nil)
+	if got := res.Header.Get("Docker-Content-Digest"); got != "" {
+		t.Errorf("Docker-Content-Digest reached client: %q", got)
+	}
+	if _, dropped := sess.Dropped(); dropped != 0 {
+		t.Errorf("quietly dropped headers counted %d droppedHeaders, want 0", dropped)
+	}
+	if got := logs.String(); got != "" {
+		t.Errorf("quietly dropped headers logged %q, want no logs", got)
+	}
+
+	res = getB(t, srv, "/b/unexpected", nil)
+	if got := res.Header.Get("X-Unexpected-Header"); got != "" {
+		t.Errorf("X-Unexpected-Header reached client: %q", got)
+	}
+	if _, dropped := sess.Dropped(); dropped != 1 {
+		t.Errorf("unexpected header counted %d droppedHeaders, want 1", dropped)
+	}
+	got := logs.String()
+	for _, want := range []string{
+		"level=WARN",
+		"header=X-Unexpected-Header",
+		"dropped a response header",
+		"answerHeaders or quietlyDropped in qits-public-service",
+		"stop sending it from the service",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("expected WARN log to contain %q, got:\n%s", want, got)
+		}
 	}
 }
