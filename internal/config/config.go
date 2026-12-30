@@ -45,7 +45,8 @@ type Config struct {
 	// (QITS_PUBLIC_HOST, default public.qits.<QITS_DOMAIN>).
 	PublicHost string
 	// Claims is the claim table (QITS_PUBLIC_CLAIM_TABLE, JSON of contract
-	// C2), handed over by the deployer. Required.
+	// C2), handed over by the deployer. Empty or unset defaults to an empty
+	// claim table.
 	Claims *claims.Table
 	// Anchors are the platform's trust anchors (QITS_TRUST_ANCHORS, PEM CA
 	// certificates, injected by the deployer), and only those: a claiming
@@ -184,7 +185,9 @@ func Load() (Config, error) {
 	if !dnsName.MatchString(c.PublicHost) || len(c.PublicHost) > 253 {
 		return c, fmt.Errorf("QITS_PUBLIC_HOST %q is no bare DNS name (no scheme, user, port or trailing dot)", c.PublicHost)
 	}
-	if c.Claims, err = claims.Parse(os.Getenv("QITS_PUBLIC_CLAIM_TABLE")); err != nil {
+	if raw := os.Getenv("QITS_PUBLIC_CLAIM_TABLE"); strings.TrimSpace(raw) == "" {
+		c.Claims = &claims.Table{Claims: []claims.Claim{}}
+	} else if c.Claims, err = claims.Parse(raw); err != nil {
 		return c, err
 	}
 	if c.Anchors, err = Anchors(os.Getenv("QITS_TRUST_ANCHORS")); err != nil {

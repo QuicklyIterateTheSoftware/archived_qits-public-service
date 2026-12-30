@@ -56,16 +56,15 @@ func TestDefaults(t *testing.T) {
 	}
 }
 
-// Missing configuration stops the start: no domain, no claim table, no
-// anchors, an anchor that is no CA. qits-public needs no idp client: none of
-// QITS_RESOURCE_IDP_* is read.
+// Missing configuration stops the start: no domain, no anchors, an anchor
+// that is no CA. qits-public needs no idp client: none of QITS_RESOURCE_IDP_*
+// is read.
 func TestMissingConfigurationStopsTheStart(t *testing.T) {
 	ca := testpki.NewCA(t, "anchors")
 	leaf := ca.Application(t, "dev", "x")
 	leafPEM := "-----BEGIN CERTIFICATE-----\n" + b64(leaf.Certificate[0]) + "-----END CERTIFICATE-----\n"
 	for name, set := range map[string]func(){
 		"no domain":                   func() { t.Setenv("QITS_DOMAIN", "") },
-		"no claim table":              func() { t.Setenv("QITS_PUBLIC_CLAIM_TABLE", "") },
 		"broken claim table":          func() { t.Setenv("QITS_PUBLIC_CLAIM_TABLE", "{") },
 		"no anchors":                  func() { t.Setenv("QITS_TRUST_ANCHORS", "") },
 		"a leaf as anchor":            func() { t.Setenv("QITS_TRUST_ANCHORS", leafPEM) },
@@ -215,5 +214,39 @@ func TestThePublicHostIsKeptInLowerCase(t *testing.T) {
 	}
 	if c.PublicHost != "public.example.test" {
 		t.Errorf("PublicHost %q", c.PublicHost)
+	}
+}
+
+// An unset or empty QITS_PUBLIC_CLAIM_TABLE defaults to an empty claim table,
+// while malformed JSON still stops the start.
+func TestEmptyClaimTableDefaultsToEmpty(t *testing.T) {
+	ca := testpki.NewCA(t, "anchors")
+	for _, tc := range []struct {
+		name string
+		set  func()
+	}{
+		{"unset", func() {
+			t.Setenv("QITS_PUBLIC_CLAIM_TABLE", "")
+			_ = os.Unsetenv("QITS_PUBLIC_CLAIM_TABLE")
+		}},
+		{"empty", func() { t.Setenv("QITS_PUBLIC_CLAIM_TABLE", "") }},
+		{"whitespace", func() { t.Setenv("QITS_PUBLIC_CLAIM_TABLE", "   ") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setAll(t, string(ca.PEM))
+			tc.set()
+			c, err := Load()
+			if err != nil {
+				t.Fatalf("Load(): %v", err)
+			}
+			if c.Claims == nil || len(c.Claims.Claims) != 0 {
+				t.Fatalf("expected empty claim table, got %+v", c.Claims)
+			}
+		})
+	}
+	setAll(t, string(ca.PEM))
+	t.Setenv("QITS_PUBLIC_CLAIM_TABLE", "{")
+	if _, err := Load(); err == nil {
+		t.Fatal("malformed QITS_PUBLIC_CLAIM_TABLE was accepted")
 	}
 }
